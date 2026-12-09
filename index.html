@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f6e5c">
+<title>In nhãn lọ QC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&subset=vietnamese&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f4f1;--card:#fff;--ink:#1c2220;--mute:#67706b;--line:#d9ddd8;--acc:#0f6e5c;--acc2:#e5f2ee;--err:#b3261e;--ok:#0f6e5c}
+@media(prefers-color-scheme:dark){:root{--bg:#131715;--card:#1c211f;--ink:#e7ebe8;--mute:#9aa39e;--line:#2e3532;--acc:#4cc2a5;--acc2:#1c312b;--err:#ff8a80;--ok:#4cc2a5}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Roboto,Arial,sans-serif}
+.wrap{max-width:560px;margin:0 auto;padding:16px 16px 40px}
+h1{font-size:21px;margin:4px 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px}
+.conn{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.dot{width:10px;height:10px;border-radius:50%;background:#b9c0bb;flex:none}.dot.on{background:#1fa37f}
+.conn span{flex:1;font-size:14px;color:var(--mute)}
+label{display:block;font-size:14px;font-weight:600;margin:14px 0 5px}
+label:first-child{margin-top:0}
+input{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;min-height:44px}
+input:focus{outline:2px solid var(--acc);outline-offset:-1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.quick{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+button{border:0;border-radius:8px;padding:11px 16px;min-height:44px;font:600 15px system-ui,Roboto,Arial,sans-serif;cursor:pointer;background:var(--acc);color:#fff}
+button.sec,.quick button{background:var(--acc2);color:var(--acc)}
+.quick button{padding:8px 12px;font-size:14px}
+button:disabled{opacity:.5}
+.print{width:100%;margin-top:18px;font-size:17px}
+.status{font-size:14px;margin-top:10px;min-height:20px}
+.status.err{color:var(--err)}.status.ok{color:var(--ok)}
+.prev{display:flex;justify-content:center;padding:12px;background:var(--bg);border-radius:8px}
+canvas{width:100%;max-width:480px;height:auto;image-rendering:pixelated;border:1px dashed #b9c0bb;border-radius:4px;background:#fff}
+.note{color:var(--mute);font-size:13px;margin:10px 0 0}
+</style></head><body><div class="wrap">
+<h1>In nhãn lọ QC</h1>
+
+<div class="card conn">
+  <i class="dot" id="dot"></i><span id="cst">Chưa kết nối máy in</span>
+  <button class="sec" id="connect" type="button">Kết nối</button>
+</div>
+
+<div class="card">
+  <div class="prev"><canvas id="cv" width="240" height="120"></canvas></div>
+  <p class="note">Nhãn 30 × 15 mm, xem trước đúng từng điểm in ra.</p>
+</div>
+
+<form class="card" id="f" autocomplete="off">
+  <label for="name">Tên QC</label>
+  <input id="name" list="h-name" required>
+  <label for="lot">Lot</label>
+  <input id="lot" list="h-lot" required>
+  <label for="who">Người pha</label>
+  <input id="who" list="h-who" required>
+  <div class="row">
+    <div><label for="made">Ngày pha</label><input id="made" type="date" required></div>
+    <div><label for="exp">Hạn sử dụng</label><input id="exp" type="date" required></div>
+  </div>
+  <div class="quick" id="quick">
+    <button type="button" data-d="7">HSD +7 ngày</button>
+    <button type="button" data-d="14">+14 ngày</button>
+    <button type="button" data-d="30">+30 ngày</button>
+  </div>
+  <label for="copies">Số lọ</label>
+  <input id="copies" type="number" inputmode="numeric" min="1" max="500" value="1" required>
+  <button class="print" id="go" type="submit">In nhãn</button>
+  <div class="status" id="st"></div>
+  <datalist id="h-name"></datalist><datalist id="h-lot"></datalist><datalist id="h-who"></datalist>
+</form>
+</div>
+<script>
+{
+const W = 240, H = 120, PAD = 4;
+const FONT = '"Roboto Condensed", "Arial Narrow", sans-serif-condensed, Arial, sans-serif';
+// Lệnh TSPL cho máy TSC TE200; REFERENCE 8,0 = dịch phải 1mm (đã canh trên máy này)
+const HEAD = 'SIZE 30 mm,15 mm\r\nGAP 3 mm,0 mm\r\nDIRECTION 1\r\nDENSITY 10\r\nSPEED 2\r\nREFERENCE 8,0\r\nCLS\r\n';
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d', { willReadFrequently: true });
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('qc.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('qc.' + k, JSON.stringify(v)); } catch {} }
+};
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const vn = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
+
+function line(key, val, y, size) {
+  const maxW = W - PAD * 2;
+  let s = size, kw = 0, vw;
+  for (; s >= 10; s--) {
+    ctx.font = `${s}px ${FONT}`; kw = key ? ctx.measureText(key).width : 0;
+    ctx.font = `bold ${s}px ${FONT}`; vw = ctx.measureText(val).width;
+    if (kw + vw <= maxW) break;
+  }
+  if (key) { ctx.font = `${s}px ${FONT}`; ctx.fillText(key, PAD, y); }
+  ctx.font = `bold ${s}px ${FONT}`; ctx.fillText(val, PAD + kw, y, maxW - kw);
+}
+function draw() {
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#000'; ctx.textBaseline = 'alphabetic';
+  line('', $('name').value.trim() || 'Tên QC', 22, 24);
+  line('Lot: ', $('lot').value.trim(), 45, 20);
+  line('Người pha: ', $('who').value.trim(), 68, 20);
+  line('Ngày pha: ', vn($('made').value), 91, 20);
+  line('HSD: ', vn($('exp').value), 114, 20);
+  const img = ctx.getImageData(0, 0, W, H), p = img.data;
+  for (let i = 0; i < p.length; i += 4) { const v = (p[i] + p[i + 1] + p[i + 2]) / 3 < 150 ? 0 : 255; p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+}
+// ảnh 1 bit, mỗi hàng 30 byte; bit 1 = trắng, 0 = đen
+function bitmap() {
+  const p = ctx.getImageData(0, 0, W, H).data, out = new Uint8Array(W / 8 * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    if (p[(y * W + x) * 4] > 127) out[y * W / 8 + (x >> 3)] |= 0x80 >> (x & 7);
+  return out;
+}
+function job(copies) {
+  const enc = new TextEncoder(), parts = [enc.encode(HEAD + `BITMAP 0,0,${W / 8},${H},0,`), bitmap(), enc.encode(`\r\nPRINT 1,${copies}\r\n`)];
+  const out = new Uint8Array(parts.reduce((s, a) => s + a.length, 0)); let o = 0;
+  parts.forEach(a => { out.set(a, o); o += a.length; }); return out;
+}
+
+// ---- WebUSB ----
+let dev = null, epOut = null;
+function setConn(on, text) { $('dot').className = 'dot' + (on ? ' on' : ''); $('cst').textContent = text; }
+async function open(d) {
+  if (!d.opened) await d.open();
+  if (d.configuration === null) await d.selectConfiguration(1);
+  let pick = null;
+  for (const itf of d.configuration.interfaces) {
+    const alt = itf.alternate || itf.alternates[0];
+    const ep = alt.endpoints.find(e => e.direction === 'out' && e.type === 'bulk');
+    if (ep && (!pick || alt.interfaceClass === 7)) pick = { itf, ep };
+  }
+  if (!pick) throw new Error('Không tìm thấy cổng gửi lệnh của máy in');
+  if (!pick.itf.claimed) await d.claimInterface(pick.itf.interfaceNumber);
+  dev = d; epOut = pick.ep.endpointNumber;
+  setConn(true, 'Đã kết nối: ' + (d.productName || 'máy in'));
+}
+async function ensure(ask) {
+  if (!navigator.usb) throw new Error('Trình duyệt này không hỗ trợ in qua USB. Mở trang bằng Chrome trên Android.');
+  if (dev && dev.opened) return;
+  const known = await navigator.usb.getDevices();
+  const d = known[0] || (ask ? await navigator.usb.requestDevice({ filters: [{ classCode: 7 }, { vendorId: 0x1203 }] }) : null);
+  if (d) await open(d);
+}
+async function send(data) {
+  for (let i = 0; i < data.length; i += 16384) {
+    const r = await dev.transferOut(epOut, data.slice(i, i + 16384));
+    if (r.status !== 'ok') throw new Error('Máy in không nhận dữ liệu (' + r.status + ')');
+  }
+}
+if (navigator.usb) {
+  navigator.usb.addEventListener('disconnect', e => { if (e.device === dev) { dev = null; setConn(false, 'Máy in đã rút ra'); } });
+  navigator.usb.addEventListener('connect', () => ensure(false).catch(() => {}));
+  ensure(false).catch(() => {});
+} else setConn(false, 'Cần mở bằng Chrome trên Android');
+
+$('connect').addEventListener('click', async () => {
+  try { dev = null; await ensure(true); }
+  catch (e) { if (e.name !== 'NotFoundError') setConn(false, 'Không kết nối được: ' + e.message); }
+});
+
+// ---- form ----
+function status(msg, cls) { $('st').className = 'status ' + (cls || ''); $('st').textContent = msg; }
+function fillHistory(k) {
+  const dl = $('h-' + k); dl.replaceChildren();
+  store.get('h-' + k, []).forEach(v => { const o = document.createElement('option'); o.value = v; dl.appendChild(o); });
+}
+function history(k, v) {
+  if (!v) return;
+  const h = store.get('h-' + k, []).filter(x => x !== v); h.unshift(v); store.set('h-' + k, h.slice(0, 30)); fillHistory(k);
+}
+['name', 'lot', 'who'].forEach(k => { const v = store.get(k, null); if (v != null) $(k).value = v; fillHistory(k); });
+$('made').value = iso(new Date());
+['name', 'lot', 'who', 'made', 'exp'].forEach(k => $(k).addEventListener('input', draw));
+$('quick').addEventListener('click', e => {
+  const d = +e.target.dataset.d; if (!d) return;
+  const base = $('made').value ? new Date($('made').value + 'T00:00') : new Date();
+  base.setDate(base.getDate() + d); $('exp').value = iso(base); draw();
+});
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  if ($('exp').value < $('made').value) { status('Hạn sử dụng đang trước ngày pha, kiểm tra lại.', 'err'); return; }
+  const n = Math.max(1, Math.min(500, Math.round(+$('copies').value) || 1));
+  $('go').disabled = true; status('Đang gửi ra máy in…');
+  try {
+    await ensure(true);
+    if (!dev) throw new Error('Chưa chọn máy in');
+    draw(); await send(job(n));
+    ['name', 'lot', 'who'].forEach(k => { store.set(k, $(k).value); history(k, $(k).value.trim()); });
+    status(`Đã gửi ${n} nhãn ra máy in.`, 'ok');
+  } catch (err) {
+    status(err.name === 'NotFoundError' ? 'Chưa chọn máy in.' : 'Không in được: ' + err.message, 'err');
+  } finally { $('go').disabled = false; }
+});
+draw();
+if (document.fonts) document.fonts.load(`bold 20px "Roboto Condensed"`).then(draw, draw);
+}
+</script></body></html>
