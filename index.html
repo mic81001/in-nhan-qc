@@ -36,13 +36,10 @@ canvas{width:100%;max-width:480px;height:auto;image-rendering:pixelated;border:1
 .tabs a:hover{color:var(--acc)}.tabs a[aria-current]{background:var(--acc);color:var(--bg)}
 .tabs a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .row{margin-top:14px}.row>*,.grid>*{min-width:0}
-.hits{margin-top:6px;border:1px solid var(--line);border-radius:8px;background:var(--card);max-height:264px;overflow-y:auto}
-.hit{display:flex;align-items:center;border-top:1px solid var(--line)}.hit:first-child{border-top:0}
-.hit button{background:none;color:var(--ink);min-height:44px;border-radius:0;font-weight:400}
-.hit .pick{flex:1;min-width:0;text-align:left;padding:8px 12px}.hit .pick:hover,.hit .pick:focus-visible{background:var(--acc2)}
-.hit b{display:block;font-weight:600;overflow-wrap:anywhere}.hit small{color:var(--mute);font-size:13px}
-.hit .del{flex:none;min-width:48px;padding:0 8px;color:var(--mute);font-size:14px}
-.none{padding:11px 12px;color:var(--mute);font-size:14px}
+.pickrow{display:grid;grid-template-columns:1fr 48px;gap:6px}
+.pickrow select{width:100%;min-height:48px;padding:10px 4px 10px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+.pickrow button{padding:0;min-height:44px;background:transparent;color:var(--mute);font-size:15px;border:1px solid var(--line)}.pickrow button:disabled{opacity:.4;cursor:default}
+#newqc label:first-child{margin-top:14px}
 .saveqc{width:100%;margin-top:12px;background:var(--acc2);color:var(--acc)}
 [hidden]{display:none!important}
 .sync{max-width:742px;margin-top:16px}
@@ -63,11 +60,14 @@ canvas{width:100%;max-width:480px;height:auto;image-rendering:pixelated;border:1
 </div>
 
 <form class="card" id="f" autocomplete="off">
-  <div id="finder"><label for="name">Tên QC</label>
-  <input id="name" required placeholder="Tìm hoặc nhập tên QC">
-  <div class="hits" id="hits" hidden></div></div>
-  <label for="lot">Lot</label>
-  <input id="lot" list="h-lot" required>
+  <label for="pick">QC</label>
+  <div class="pickrow"><select id="pick" required></select><button type="button" id="delqc" aria-label="Xoá QC này khỏi danh sách" disabled>×</button></div>
+  <div id="newqc" hidden>
+    <label for="name">Tên QC</label>
+    <input id="name">
+    <label for="lot">Lot</label>
+    <input id="lot" list="h-lot">
+  </div>
   <label for="who">Người pha</label>
   <input id="who" list="h-who" required>
   <div class="row">
@@ -247,66 +247,54 @@ $('quick').addEventListener('click', e => {
   const base = $('made').value ? new Date($('made').value + 'T00:00') : new Date();
   base.setDate(base.getDate() + d); $('exp').value = iso(base); draw();
 });
-// ---- QC đã lưu: gõ vào ô Tên QC để tìm, chọn là điền sẵn tên, lot và HSD ----
+// ---- QC đã lưu: bấm vào là bật danh sách, chọn là điền sẵn tên, lot và HSD ----
 let days = 0;                                   // số ngày dùng kể từ ngày pha; 0 = HSD nhập tay
 let saved = store.get('list', null) || store.get('h-name', []).map(name => ({ name, lot: '', days: 0 }));
-const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+const NEW = '+', plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 const addDays = (s, n) => { const d = new Date(s + 'T00:00'); d.setDate(d.getDate() + n); return iso(d); };
-const closeHits = () => { $('hits').hidden = true; };
-function found(q) {
-  const words = plain(q).split(/\s+/).filter(Boolean);
-  return saved.filter(x => words.every(w => plain(x.name + ' ' + x.lot).includes(w)));
+const current = () => saved.find(x => keyOf(x) === $('pick').value);
+const span = () => { const m = $('made').value, x = $('exp').value; return m && x ? Math.round((new Date(x + 'T00:00') - new Date(m + 'T00:00')) / 864e5) : 0; };
+function saveUI() {                             // nút lưu chỉ hiện khi thêm QC mới hoặc đổi số ngày của QC đang chọn
+  const x = current(), n = span();
+  $('newqc').hidden = $('pick').value !== NEW; $('name').required = $('lot').required = !$('newqc').hidden; $('delqc').disabled = !x;
+  $('saveqc').hidden = x ? n <= 0 || n === x.days : $('newqc').hidden;
+  $('saveqc').textContent = x ? `Lưu ${n} ngày cho QC này` : '+ Lưu QC này';
 }
-function pick(x) {
-  $('name').value = x.name; $('lot').value = x.lot; days = x.days;
+function fillPick(key) {                        // vẽ lại danh sách, giữ QC đang chọn
+  const was = key ?? $('pick').value, opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
+  $('pick').replaceChildren(opt('', '— Chọn QC —'), ...saved.map(x => opt(keyOf(x), x.name + (x.lot ? ' · ' + x.lot : ''))), opt(NEW, '+ Thêm QC mới…'));
+  $('pick').value = was;
+  if ($('pick').selectedIndex < 0) { $('pick').value = ''; choose(); } else saveUI();
+}
+function choose() {
+  const x = current();
+  $('name').value = x ? x.name : ''; $('lot').value = x ? x.lot : ''; days = x ? x.days : 0;
   if (!$('made').value) $('made').value = iso(new Date());
   $('exp').value = days ? addDays($('made').value, days) : '';   // không giữ HSD của QC trước
-  closeHits(); status(''); draw();
+  saveUI(); status(''); draw();
 }
-function showHits(q) {
-  query = q;
-  const list = found(q), box = $('hits'); box.replaceChildren();
-  if (!saved.length) { closeHits(); return; }
-  if (!list.length) { const p = document.createElement('div'); p.className = 'none'; p.textContent = 'Chưa có QC này trong danh sách'; box.append(p); }
-  for (const x of list) {
-    const row = document.createElement('div'), b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('small'), del = document.createElement('button');
-    row.className = 'hit'; b.type = del.type = 'button'; b.className = 'pick'; del.className = 'del';
-    t.textContent = x.name; s.textContent = [x.lot && 'Lot ' + x.lot, x.days && 'HSD +' + x.days + ' ngày'].filter(Boolean).join(' · ');
-    b.append(t, s); b.onclick = () => pick(x);
-    del.textContent = '×'; del.setAttribute('aria-label', 'Xoá ' + x.name + ' khỏi danh sách');
-    del.onclick = () => {                       // bấm 2 lần mới xoá
-      if (del.textContent === '×') { del.textContent = 'Xoá?'; setTimeout(() => { del.textContent = '×'; }, 2500); return; }
-      change({ op: 'del', ...x }); showHits(q);
-    };
-    row.append(b, del); box.append(row);
-  }
-  box.hidden = false;
-}
-$('name').addEventListener('focus', () => { $('name').select(); showHits(''); });
-$('name').addEventListener('input', () => showHits($('name').value));
-$('name').addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeHits();
-  if (e.key === 'Enter') { e.preventDefault(); const l = found($('name').value); if (!$('hits').hidden && $('name').value.trim() && l.length) pick(l[0]); }
+$('pick').addEventListener('change', () => { choose(); if ($('pick').value === NEW) $('name').focus(); });
+$('delqc').addEventListener('click', () => {    // bấm 2 lần mới xoá
+  const b = $('delqc'), x = current(); if (!x) return;
+  if (b.textContent === '×') { b.textContent = 'Xoá?'; setTimeout(() => { b.textContent = '×'; }, 2500); return; }
+  b.textContent = '×'; change({ op: 'del', ...x }); fillPick(''); choose(); status(`Đã xoá ${x.name}${x.lot ? ' · Lot ' + x.lot : ''}.`, 'ok');
 });
-$('hits').addEventListener('mousedown', e => e.preventDefault());
-$('finder').addEventListener('focusout', e => { if (!$('finder').contains(e.relatedTarget)) closeHits(); });
-$('quick').addEventListener('click', e => { const d = +e.target.dataset.d; if (d) days = d; });
-$('exp').addEventListener('input', () => { days = 0; });
-$('made').addEventListener('input', () => { if (days && $('made').value) { $('exp').value = addDays($('made').value, days); draw(); } });
+$('quick').addEventListener('click', e => { const d = +e.target.dataset.d; if (d) { days = d; saveUI(); } });
+$('exp').addEventListener('input', () => { days = 0; saveUI(); });
+$('made').addEventListener('input', () => { if (days && $('made').value) { $('exp').value = addDays($('made').value, days); draw(); } saveUI(); });
 $('saveqc').addEventListener('click', () => {
-  const name = $('name').value.trim(), lot = $('lot').value.trim(), m = $('made').value, x = $('exp').value;
+  const name = $('name').value.trim(), lot = $('lot').value.trim(), n = span();
   if (!name) { status('Nhập tên QC trước khi lưu.', 'err'); $('name').focus(); return; }
-  const n = m && x ? Math.round((new Date(x + 'T00:00') - new Date(m + 'T00:00')) / 864e5) : 0;
   if (n < 0) { status('Hạn sử dụng đang trước ngày pha, kiểm tra lại.', 'err'); return; }
   const same = y => plain(y.name) === plain(name) && (plain(y.lot) === plain(lot) || !y.lot), old = saved.filter(same), had = old.length > 0;
-  change(...old.filter(y => keyOf(y) !== keyOf({ name, lot })).map(y => ({ op: 'del', ...y })), { op: 'put', name, lot, days: n }); days = n;   // cùng lot thì ghi đè tại chỗ, giữ các cột khác của Sheet
+  change(...old.filter(y => keyOf(y) !== keyOf({ name, lot })).map(y => ({ op: 'del', ...y })), { op: 'put', name, lot, days: n }); days = n; fillPick(keyOf({ name, lot }));   // cùng lot thì ghi đè tại chỗ, giữ các cột khác của Sheet
   status(store.get('list', []).length ? `${had ? 'Đã cập nhật' : 'Đã lưu'} ${name}${lot ? ' · Lot ' + lot : ''}${n ? ' · HSD +' + n + ' ngày' : ''}.` : 'Trình duyệt không cho lưu dữ liệu.', store.get('list', []).length ? 'ok' : 'err');
 });
 // ---- đồng bộ danh sách QC qua Google Sheet (mã nguồn phía Sheet: dong_bo_qc.gs) ----
 // Sheet là bản gốc. Thay đổi trên máy được xếp hàng trong ops, gửi lên rồi nhận lại cả danh sách.
 const PAGE = 'https://mic81001.github.io/in-nhan-qc/';
 const URL_OK = /^https:\/\/script\.google\.com\/(?:a\/)?(?:macros\/)?(?:[\w.-]+\/)?s\/[\w-]+\/exec$/;
-let link = store.get('sync', null), ops = store.get('ops', []), busy = false, again = false, lastTry = 0, query = '';
+let link = store.get('sync', null), ops = store.get('ops', []), busy = false, again = false, lastTry = 0;
 const keyOf = x => [x.name, x.lot].map(s => s.trim().normalize('NFC').toLowerCase()).join('\n');
 function applyOps(list, todo) {
   let out = list.slice();
@@ -339,7 +327,7 @@ async function call(to, todo) {
 function received(list) {
   const next = applyOps(list, ops), changed = JSON.stringify(next) !== JSON.stringify(saved);
   saved = next; store.set('list', saved);
-  if (changed && !$('hits').hidden) showHits(query);
+  if (changed) fillPick();
   syncUI('đã đồng bộ ' + new Date().toLocaleTimeString('vi', { hour: '2-digit', minute: '2-digit' }));
 }
 async function sync() {
@@ -383,6 +371,7 @@ $('syoff').addEventListener('click', () => {    // danh sách trên máy vẫn c
 });
 addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastTry > 30000) sync(); });
+fillPick(''); choose();                         // mở form là chọn QC lại từ đầu
 syncUI();
 if (readLink(location.hash)) {                  // mở từ link: điền sẵn, người dùng bấm Kết nối mới nhận
   window.history.replaceState(null, '', location.pathname);
