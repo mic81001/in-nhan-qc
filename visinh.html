@@ -44,9 +44,13 @@ button:disabled{opacity:.5}
 canvas{width:240px;height:120px;image-rendering:pixelated;border:1px dashed #b9c0bb;border-radius:3px;background:#fff}
 .labels canvas:first-child{width:min(100%,480px);height:auto}
 .note{color:var(--mute);font-size:13px;margin:12px 0 0}
+.tabs{display:flex;gap:4px;max-width:420px;margin:10px 0 16px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:999px}
+.tabs a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 10px;border-radius:999px;color:var(--mute);font-size:15px;font-weight:600;text-decoration:none;white-space:nowrap}
+.tabs a:hover{color:var(--acc)}.tabs a[aria-current]{background:var(--acc);color:var(--bg)}
+.tabs a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 </style></head><body><div class="wrap">
 <h1>In nhãn thạch vi sinh</h1>
-<p class="sub"><a href="./" style="color:var(--acc)">← Nhãn lọ QC</a><a href="hoachat.html" style="color:var(--acc);margin-left:14px">Chia lọ hoá chất →</a></p>
+<nav class="tabs" aria-label="Chọn loại nhãn"><a href="./">QC</a><a href="visinh.html" aria-current="page">Vi sinh</a><a href="hoachat.html">Hoá chất</a></nav>
 <p class="sub">Mỗi tem 30 × 15 mm chia 3 nhãn nhỏ 10 × 15 mm, cùng một loại thạch, chữ xoay ngang. In xong cắt theo vạch chấm.</p>
 <div class="grid">
 <form class="card" id="f" autocomplete="off">
