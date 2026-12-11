@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f6e5c">
+<title>In nhãn chia lọ hoá chất</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;700&subset=vietnamese&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f4f1;--card:#fff;--ink:#1c2220;--mute:#67706b;--line:#d9ddd8;--acc:#0f6e5c;--acc2:#e5f2ee;--err:#b3261e;--ok:#0f6e5c}
+@media(prefers-color-scheme:dark){:root{--bg:#131715;--card:#1c211f;--ink:#e7ebe8;--mute:#9aa39e;--line:#2e3532;--acc:#4cc2a5;--acc2:#1c312b;--err:#ff8a80;--ok:#4cc2a5}}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Roboto,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:21px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 16px;font-size:14px}
+.grid{display:grid;grid-template-columns:minmax(0,400px) 1fr;gap:16px;align-items:start}
+@media(max-width:820px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+label,.lbl{display:block;font-size:14px;font-weight:600;margin:14px 0 5px}
+.card>label:first-child,.card>.lbl:first-child{margin-top:0}
+input,select{width:100%;padding:10px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px;min-height:44px}
+input:focus,select:focus{outline:2px solid var(--acc);outline-offset:-1px}
+.items{display:flex;flex-direction:column;gap:8px}
+.it{display:grid;grid-template-columns:28px 1fr 64px 52px;gap:6px;align-items:center}
+.it .cu{grid-column:2/-1}
+.it select{padding-right:4px}
+.it .on{width:22px;height:22px;min-height:0;margin:0 auto;accent-color:var(--acc)}
+.it button{padding:0;background:transparent;color:var(--mute);font-size:15px;border:1px solid var(--line)}
+.selall{display:flex;gap:8px;margin-top:8px}.selall button{flex:1}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{border:0;border-radius:8px;padding:10px 14px;min-height:44px;font:600 15px system-ui,-apple-system,Roboto,Arial,sans-serif;cursor:pointer;background:var(--acc);color:#fff}
+button.sec{background:var(--acc2);color:var(--acc)}
+button:disabled{opacity:.5}
+.add{margin-top:8px;width:100%}
+.chk{display:flex;gap:8px;align-items:center;font-weight:400;font-size:14px;margin-top:12px}
+.chk input{width:auto;min-height:0}
+.print{width:100%;margin-top:16px;font-size:17px}
+.status{font-size:14px;margin-top:10px;min-height:20px}
+.status.err{color:var(--err)}.status.ok{color:var(--ok)}
+.conn{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.dot{width:10px;height:10px;border-radius:50%;background:#b9c0bb;flex:none}.dot.on{background:#1fa37f}
+.conn span{flex:1;font-size:14px;color:var(--mute)}
+.prevhead{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px;gap:8px}
+.prevhead span{color:var(--mute);font-size:14px}
+.labels{display:flex;flex-wrap:wrap;gap:10px}
+canvas{width:240px;height:120px;image-rendering:pixelated;border:1px dashed #b9c0bb;border-radius:3px;background:#fff}
+.labels canvas:first-child{width:min(100%,480px);height:auto}
+.note{color:var(--mute);font-size:13px;margin:12px 0 0}
+.row3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.opt{font-weight:400;color:var(--mute)}
+.sub a{color:var(--acc);margin-right:14px}
+</style></head><body><div class="wrap">
+<h1>In nhãn chia lọ hoá chất</h1>
+<p class="sub"><a href="./">Nhãn lọ QC</a><a href="visinh.html">Nhãn thạch vi sinh</a></p>
+<p class="sub">Chia 1 lọ mẹ ra nhiều lọ con, mỗi lọ con 1 tem 30 × 15 mm có đánh số. Ngày chia và người chia để trống để ghi tay.</p>
+<div class="grid">
+<form class="card" id="f" autocomplete="off">
+  <div class="conn" id="connbox" hidden><i class="dot" id="dot"></i><span id="cst">Chưa kết nối máy in</span><button class="sec" id="connect" type="button">Kết nối</button></div>
+  <label for="name">Tên hoá chất</label>
+  <input id="name" list="h-name" required>
+  <div class="row">
+    <div><label for="lot">Lot lọ mẹ <span class="opt">(nếu có)</span></label><input id="lot"></div>
+    <div><label for="hsd">HSD lọ mẹ <span class="opt">(nếu có)</span></label><input id="hsd" type="date"></div>
+  </div>
+  <div class="row3">
+    <div><label for="total">Số lọ con</label><input id="total" type="number" inputmode="numeric" min="1" max="300" value="10" required></div>
+    <div><label for="from">In từ số</label><input id="from" type="number" inputmode="numeric" min="1" max="300" value="1" required></div>
+    <div><label for="to">Đến số</label><input id="to" type="number" inputmode="numeric" min="1" max="300" value="10" required></div>
+  </div>
+  <div id="prbox"><label for="printer">Máy in</label>
+    <select id="printer"><option value="TSC_TE200">TSC TE200</option><option value="Argox_CX2140">Argox CX-2140</option></select></div>
+  <button class="print" id="go" type="submit">In nhãn</button>
+  <div class="status" id="st"></div>
+  <datalist id="h-name"></datalist>
+</form>
+<div class="card">
+  <div class="prevhead"><b>Xem trước</b><span id="cnt"></span></div>
+  <div class="labels" id="prev"></div>
+  <p class="note">Hình xem trước là đúng từng điểm sẽ in. Bỏ trống lot và HSD thì phần ghi tay rộng hơn.</p>
+</div>
+</div></div>
+<script>
+{
+const W = 240, H = 120, M = 7;                  // tem 30x15mm, lề 0,9mm
+const FONT = '"Roboto Condensed", "Arial Narrow", sans-serif-condensed, Arial, sans-serif';
+const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);   // chạy qua server trên Mac
+const HEAD = 'SIZE 30 mm,15 mm\r\nGAP 3 mm,0 mm\r\nDIRECTION 1\r\nDENSITY 10\r\nSPEED 2\r\nREFERENCE 8,0\r\n';
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('hc.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('hc.' + k, JSON.stringify(v)); } catch {} }
+};
+const short = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${d}/${m}/${y.slice(2)}`; };
+
+// ---- vẽ ----
+function fit(ctx, text, bold, max, min, width) {
+  for (let s = max; s >= min; s--) { ctx.font = `${bold ? 'bold ' : ''}${s}px ${FONT}`; if (ctx.measureText(text).width <= width) return s; }
+  return min;
+}
+function split(t) {                             // tách 2 dòng tại khoảng trắng gần giữa nhất
+  let cut = -1; const mid = t.length / 2;
+  for (let i = 0; i < t.length; i++) if (t[i] === ' ' && (cut < 0 || Math.abs(i - mid) < Math.abs(cut - mid))) cut = i;
+  return cut < 0 ? [t] : [t.slice(0, cut), t.slice(cut + 1)];
+}
+function label(cv, no, total, name, lot, hsd) {
+  const ctx = cv.getContext('2d', { willReadFrequently: true }), w = W - M * 2;
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#000'; ctx.textBaseline = 'alphabetic';
+  // số thứ tự ở góc phải, cùng bề rộng cho mọi tem trong lô
+  const num = `${no}/${total}`;
+  ctx.font = `bold 24px ${FONT}`;
+  const nw = ctx.measureText(`${total}/${total}`).width;
+  ctx.textAlign = 'right'; ctx.fillText(num, W - M, M + 19); ctx.textAlign = 'left';
+  // tên hoá chất
+  const tw = w - nw - 8; let y = M + 19;
+  const s1 = fit(ctx, name, true, 23, 8, tw), two = s1 < 16 ? split(name) : [name];
+  if (two.length > 1) {
+    const s = Math.min(...two.map(t => fit(ctx, t, true, 16, 8, tw)));
+    ctx.font = `bold ${s}px ${FONT}`; ctx.fillText(two[0], M, M + 12, tw); ctx.fillText(two[1], M, M + 27, tw); y = M + 28;
+  } else { ctx.font = `bold ${s1}px ${FONT}`; ctx.fillText(name, M, y, tw); }
+  // lot + HSD của lọ mẹ
+  const info = [lot && 'Lot: ' + lot, hsd && 'HSD: ' + hsd].filter(Boolean).join('   ');
+  if (info) { const s = fit(ctx, info, false, 16, 8, w); y += 18; ctx.font = `${s}px ${FONT}`; ctx.fillText(info, M, y, w); }
+  // 2 dòng để ghi tay
+  const top = y + 3, step = (H - M - top) / 2;
+  ctx.font = `15px ${FONT}`;
+  ['Ngày chia:', 'Người chia:'].forEach((t, i) => {
+    const b = Math.round(top + step * (i + 1)) - 3; ctx.fillText(t, M, b);
+    for (let x = Math.ceil(M + ctx.measureText(t).width + 5); x < W - M; x += 4) ctx.fillRect(x, b, 2, 1);
+  });
+  const img = ctx.getImageData(0, 0, W, H), p = img.data;
+  for (let i = 0; i < p.length; i += 4) { const v = (p[i] + p[i + 1] + p[i + 2]) / 3 < 170 ? 0 : 255; p[i] = p[i + 1] = p[i + 2] = v; p[i + 3] = 255; }
+  ctx.putImageData(img, 0, 0);
+}
+let LABELS = [];
+const num = id => Math.round(+$(id).value) || 0;
+function problem() {
+  if (!$('name').value.trim()) return 'Nhập tên hoá chất.';
+  const t = num('total'), a = num('from'), b = num('to');
+  if (t < 1 || t > 300) return 'Số lọ con phải từ 1 đến 300.';
+  if (a < 1 || b < a || b > t) return `Khoảng số cần in phải nằm trong 1 đến ${t}.`;
+  return '';
+}
+function draw() {
+  const bad = problem(); LABELS = [];
+  if (!bad) for (let i = num('from'); i <= num('to'); i++) {
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    label(cv, i, num('total'), $('name').value.trim(), $('lot').value.trim(), short($('hsd').value)); LABELS.push(cv);
+  }
+  $('prev').replaceChildren(...LABELS.slice(0, 60));
+  $('cnt').textContent = bad || `${LABELS.length} tem${LABELS.length > 60 ? ' (xem trước 60)' : ''}`;
+}
+function bits(cv) {                             // 1 bit/điểm, 1 = trắng, 0 = đen
+  const p = cv.getContext('2d').getImageData(0, 0, W, H).data, out = new Uint8Array(W / 8 * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (p[(y * W + x) * 4] > 127) out[y * W / 8 + (x >> 3)] |= 0x80 >> (x & 7);
+  return out;
+}
+const b64 = u => { let s = ''; u.forEach(b => s += String.fromCharCode(b)); return btoa(s); };
+
+// ---- gửi qua server trên Mac ----
+async function viaServer() {
+  const r = await fetch('/print', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ printer: $('printer').value, bitmaps: LABELS.map(c => b64(bits(c))) }) });
+  const j = await r.json(); if (!j.ok) throw new Error(j.msg);
+}
+// ---- gửi thẳng qua USB (Chrome Android) ----
+let dev = null, ep = null;
+const setConn = (on, t) => { $('dot').className = 'dot' + (on ? ' on' : ''); $('cst').textContent = t; };
+async function openDev(d) {
+  if (!d.opened) await d.open();
+  if (d.configuration === null) await d.selectConfiguration(1);
+  let pick = null;
+  for (const itf of d.configuration.interfaces) {
+    const alt = itf.alternate || itf.alternates[0], e = alt.endpoints.find(e => e.direction === 'out' && e.type === 'bulk');
+    if (e && (!pick || alt.interfaceClass === 7)) pick = { itf, e };
+  }
+  if (!pick) throw new Error('Không tìm thấy cổng gửi lệnh của máy in');
+  if (!pick.itf.claimed) await d.claimInterface(pick.itf.interfaceNumber);
+  dev = d; ep = pick.e.endpointNumber; setConn(true, 'Đã kết nối: ' + (d.productName || 'máy in'));
+}
+async function ensure(ask) {
+  if (!navigator.usb) throw new Error('Trình duyệt không hỗ trợ in qua USB. Mở bằng Chrome trên Android.');
+  if (dev && dev.opened) return;
+  const d = (await navigator.usb.getDevices())[0] || (ask ? await navigator.usb.requestDevice({ filters: [{ classCode: 7 }, { vendorId: 0x1203 }] }) : null);
+  if (d) await openDev(d);
+}
+async function viaUsb() {
+  await ensure(true); if (!dev) throw new Error('Chưa chọn máy in');
+  const enc = new TextEncoder(), parts = [enc.encode(HEAD)];
+  for (const c of LABELS) parts.push(enc.encode(`CLS\r\nBITMAP 0,0,${W / 8},${H},0,`), bits(c), enc.encode('\r\nPRINT 1,1\r\n'));
+  const all = new Uint8Array(parts.reduce((s, a) => s + a.length, 0)); let o = 0; parts.forEach(a => { all.set(a, o); o += a.length; });
+  for (let i = 0; i < all.length; i += 16384) {
+    const r = await dev.transferOut(ep, all.slice(i, i + 16384));
+    if (r.status !== 'ok') throw new Error('Máy in không nhận dữ liệu (' + r.status + ')');
+  }
+}
+
+
+// ---- khởi tạo ----
+const status = (m, c) => { $('st').className = 'status ' + (c || ''); $('st').textContent = m; };
+function fillHistory() {
+  $('h-name').replaceChildren(...store.get('names', []).map(v => { const o = document.createElement('option'); o.value = v; return o; }));
+}
+fillHistory();
+if (LOCAL) { const p = store.get('printer', null); if (p) $('printer').value = p; }
+else {
+  $('prbox').hidden = true; $('connbox').hidden = false;
+  if (navigator.usb) {
+    navigator.usb.addEventListener('disconnect', e => { if (e.device === dev) { dev = null; setConn(false, 'Máy in đã rút ra'); } });
+    navigator.usb.addEventListener('connect', () => ensure(false).catch(() => {}));
+    ensure(false).catch(() => {});
+  } else setConn(false, 'Cần mở bằng Chrome trên Android');
+  $('connect').onclick = async () => { try { dev = null; await ensure(true); } catch (e) { if (e.name !== 'NotFoundError') setConn(false, 'Không kết nối được: ' + e.message); } };
+}
+['name', 'lot', 'hsd', 'from', 'to'].forEach(k => $(k).addEventListener('input', draw));
+$('total').addEventListener('input', () => { $('from').value = 1; $('to').value = $('total').value; draw(); });
+$('f').addEventListener('submit', async e => {
+  e.preventDefault(); draw();
+  if (problem()) { status(problem(), 'err'); return; }
+  $('go').disabled = true; status('Đang gửi ra máy in…');
+  const a = num('from'), b = num('to'), n = LABELS.length, name = $('name').value.trim();
+  try {
+    await (LOCAL ? viaServer() : viaUsb());
+    store.set('names', [name, ...store.get('names', []).filter(x => x !== name)].slice(0, 60)); fillHistory();
+    if (LOCAL) store.set('printer', $('printer').value);
+    status(`Đã gửi ${n} tem ra máy in (số ${a} đến ${b}).`, 'ok');
+  } catch (err) {
+    status(err.name === 'NotFoundError' ? 'Chưa chọn máy in.' : 'Không in được: ' + (err.message || err) + (LOCAL && err instanceof TypeError ? ' (server in nhãn chưa chạy?)' : ''), 'err');
+  } finally { $('go').disabled = false; }
+});
+draw();
+if (document.fonts) Promise.all([document.fonts.load('bold 20px "Roboto Condensed"', 'ấ'), document.fonts.load('16px "Roboto Condensed"', 'ấ')]).then(draw, draw);
+}
+</script></body></html>
