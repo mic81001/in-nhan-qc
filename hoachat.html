@@ -10,7 +10,7 @@
 *{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,Roboto,Arial,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:20px 16px 48px}
-h1{font-size:21px;margin:0 0 4px}.sub{color:var(--mute);margin:0 0 16px;font-size:14px}
+h1{font-size:21px;margin:0 0 4px}
 .grid{display:grid;grid-template-columns:minmax(0,400px) 1fr;gap:16px;align-items:start}
 @media(max-width:820px){.grid{grid-template-columns:1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
@@ -43,7 +43,6 @@ button:disabled{opacity:.5}
 .labels{display:flex;flex-wrap:wrap;gap:10px}
 canvas{width:240px;height:120px;image-rendering:pixelated;border:1px dashed #b9c0bb;border-radius:3px;background:#fff}
 .labels canvas:first-child{width:min(100%,480px);height:auto}
-.note{color:var(--mute);font-size:13px;margin:12px 0 0}
 .row3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .opt{font-weight:400;color:var(--mute)}
 .tabs{display:flex;gap:4px;max-width:420px;margin:10px 0 16px;padding:4px;background:var(--card);border:1px solid var(--line);border-radius:999px}
@@ -53,7 +52,6 @@ canvas{width:240px;height:120px;image-rendering:pixelated;border:1px dashed #b9c
 </style></head><body><div class="wrap">
 <h1>In nhãn chia lọ hoá chất</h1>
 <nav class="tabs" aria-label="Chọn loại nhãn"><a href="./">QC</a><a href="visinh.html">Vi sinh</a><a href="hoachat.html" aria-current="page">Hoá chất</a></nav>
-<p class="sub">Chia 1 lọ mẹ ra nhiều lọ con, mỗi lọ con 1 tem 30 × 15 mm có đánh số. Ngày chia và người chia để trống để ghi tay.</p>
 <div class="grid">
 <form class="card" id="f" autocomplete="off">
   <div class="conn" id="connbox" hidden><i class="dot" id="dot"></i><span id="cst">Chưa kết nối máy in</span><button class="sec" id="connect" type="button">Kết nối</button></div>
@@ -77,7 +75,6 @@ canvas{width:240px;height:120px;image-rendering:pixelated;border:1px dashed #b9c
 <div class="card">
   <div class="prevhead"><b>Xem trước</b><span id="cnt"></span></div>
   <div class="labels" id="prev"></div>
-  <p class="note">Hình xem trước là đúng từng điểm sẽ in. Bỏ trống lot và HSD thì phần ghi tay rộng hơn.</p>
 </div>
 </div></div>
 <script>
