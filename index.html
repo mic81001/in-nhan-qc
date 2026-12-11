@@ -299,7 +299,7 @@ $('saveqc').addEventListener('click', () => {
   const n = m && x ? Math.round((new Date(x + 'T00:00') - new Date(m + 'T00:00')) / 864e5) : 0;
   if (n < 0) { status('Hạn sử dụng đang trước ngày pha, kiểm tra lại.', 'err'); return; }
   const same = y => plain(y.name) === plain(name) && (plain(y.lot) === plain(lot) || !y.lot), old = saved.filter(same), had = old.length > 0;
-  change(...old.map(y => ({ op: 'del', ...y })), { op: 'put', name, lot, days: n }); days = n;
+  change(...old.filter(y => keyOf(y) !== keyOf({ name, lot })).map(y => ({ op: 'del', ...y })), { op: 'put', name, lot, days: n }); days = n;   // cùng lot thì ghi đè tại chỗ, giữ các cột khác của Sheet
   status(store.get('list', []).length ? `${had ? 'Đã cập nhật' : 'Đã lưu'} ${name}${lot ? ' · Lot ' + lot : ''}${n ? ' · HSD +' + n + ' ngày' : ''}.` : 'Trình duyệt không cho lưu dữ liệu.', store.get('list', []).length ? 'ok' : 'err');
 });
 // ---- đồng bộ danh sách QC qua Google Sheet (mã nguồn phía Sheet: dong_bo_qc.gs) ----
