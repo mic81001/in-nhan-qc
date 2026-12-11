@@ -35,7 +35,7 @@ canvas{width:100%;max-width:480px;height:auto;image-rendering:pixelated;border:1
 .tabs a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 10px;border-radius:999px;color:var(--mute);font-size:15px;font-weight:600;text-decoration:none;white-space:nowrap}
 .tabs a:hover{color:var(--acc)}.tabs a[aria-current]{background:var(--acc);color:var(--bg)}
 .tabs a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.row{margin-top:14px}
+.row{margin-top:14px}.row>*,.grid>*{min-width:0}
 .hits{margin-top:6px;border:1px solid var(--line);border-radius:8px;background:var(--card);max-height:264px;overflow-y:auto}
 .hit{display:flex;align-items:center;border-top:1px solid var(--line)}.hit:first-child{border-top:0}
 .hit button{background:none;color:var(--ink);min-height:44px;border-radius:0;font-weight:400}
@@ -45,6 +45,10 @@ canvas{width:100%;max-width:480px;height:auto;image-rendering:pixelated;border:1
 .none{padding:11px 12px;color:var(--mute);font-size:14px}
 .saveqc{width:100%;margin-top:12px;background:var(--acc2);color:var(--acc)}
 [hidden]{display:none!important}
+.sync{max-width:742px;margin-top:16px}
+.sync summary{cursor:pointer;font-size:14px;font-weight:600;min-height:28px}.sync summary span{font-weight:400;color:var(--mute)}
+.sync .act{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.sync .act button{background:var(--acc2);color:var(--acc);min-height:44px;flex:1 1 140px}
+.sync p{font-size:14px;margin:10px 0 0}.sync p:empty{display:none}.sync p.err{color:var(--err)}
 </style></head><body><div class="wrap">
 <h1>In nhãn lọ QC</h1>
 <nav class="tabs" aria-label="Chọn loại nhãn"><a href="./" aria-current="page">QC</a><a href="visinh.html">Vi sinh</a><a href="hoachat.html">Hoá chất</a></nav>
@@ -82,11 +86,22 @@ canvas{width:100%;max-width:480px;height:auto;image-rendering:pixelated;border:1
   <div class="status" id="st"></div>
   <datalist id="h-name"></datalist><datalist id="h-lot"></datalist><datalist id="h-who"></datalist>
 </form>
+<details class="card sync" id="sync">
+  <summary>Đồng bộ danh sách QC <span id="syst"></span></summary>
+  <div id="sysetup">
+    <label for="syurl" style="margin-top:14px">Địa chỉ ứng dụng web, hoặc link từ máy khác</label>
+    <input id="syurl" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <label for="sykey">Mã bí mật</label>
+    <input id="sykey" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <div class="act"><button type="button" id="syon">Kết nối</button></div>
+  </div>
+  <div class="act" id="syact" hidden><button type="button" id="synow">Đồng bộ ngay</button><button type="button" id="sycopy">Chép link cho máy khác</button><button type="button" id="syoff">Ngắt kết nối</button></div>
+  <p id="symsg" role="status"></p>
+</details>
 </div>
 <script>
 {
 const W = 240, H = 120, PAD = 4;
-const FONT = '"Roboto Condensed", "Arial Narrow", sans-serif-condensed, Arial, sans-serif';
 // Lệnh TSPL cho máy TSC TE200; REFERENCE 8,0 = dịch phải 1mm (đã canh trên máy này)
 const HEAD = 'SIZE 30 mm,15 mm\r\nGAP 3 mm,0 mm\r\nDIRECTION 1\r\nDENSITY 10\r\nSPEED 2\r\nREFERENCE 8,0\r\nCLS\r\n';
 const $ = id => document.getElementById(id);
@@ -99,16 +114,54 @@ const store = {
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const vn = s => { if (!s) return ''; const [y, m, d] = s.split('-'); return `${d}/${m}/${y}`; };
 
-function line(key, val, y, size) {
-  const maxW = W - PAD * 2;
-  let s = size, kw = 0, vw;
-  for (; s >= 10; s--) {
-    ctx.font = `${s}px ${FONT}`; kw = key ? ctx.measureText(key).width : 0;
-    ctx.font = `bold ${s}px ${FONT}`; vw = ctx.measureText(val).width;
-    if (kw + vw <= maxW) break;
+// ---- vẽ chữ bám lưới chấm của máy in (203 dpi) ----
+// Vẽ từng chữ to gấp 8 lần, chỉnh nét về đúng số chấm nguyên, chọn vị trí ngang nét nhất rồi mới thu về 1 bit.
+const SS = 8, tmp = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), metrics = new Map(), glyphs = new Map();
+const WIDE = 'Arial, Roboto, sans-serif', NARROW = '"Arial Narrow", "Roboto Condensed", sans-serif-condensed, Arial, sans-serif';
+function face(size, bold, narrow) {             // cỡ chữ sao cho chiều cao chữ hoa là số chấm nguyên
+  const id = [size, bold, narrow, ''].join('|'), family = narrow ? NARROW : WIDE; if (metrics.has(id)) return metrics.get(id);
+  const w = bold ? 'bold ' : ''; tmp.font = `${w}400px ${family}`;
+  const cap = tmp.measureText('H').actualBoundingBoxAscent / 400, l = tmp.measureText('l'), stem = (l.actualBoundingBoxRight + l.actualBoundingBoxLeft) / 400;
+  const px = Math.round(size * cap) / cap, want = px < 15 ? (bold ? 2 : 1) : px < 27 ? (bold ? 3 : 2) : (bold ? 4 : 2);
+  const f = { id, px, font: `${w}${px * SS}px ${family}`, grow: narrow && bold ? 0 : (want - px * stem) * SS };
+  metrics.set(id, f); return f;
+}
+function glyph(ch, f) {
+  const id = f.id + ch; if (glyphs.has(id)) return glyphs.get(id);
+  const P = 4, up = Math.ceil(f.px * 1.25), h = up + Math.ceil(f.px * .4); tmp.font = f.font;
+  const adv = tmp.measureText(ch).width / SS, w = Math.ceil(adv) + P * 2, c = tmp.canvas;
+  c.width = w * SS; c.height = h * SS;
+  tmp.font = f.font; tmp.lineJoin = 'miter'; tmp.miterLimit = 3; tmp.fillStyle = '#000'; tmp.fillText(ch, P * SS, up * SS);
+  if (Math.abs(f.grow) > .5) {                  // thêm hoặc bớt độ dày nét
+    tmp.lineWidth = Math.abs(f.grow); if (f.grow < 0) tmp.globalCompositeOperation = 'destination-out'; tmp.strokeText(ch, P * SS, up * SS); tmp.globalCompositeOperation = 'source-over';
   }
-  if (key) { ctx.font = `${s}px ${FONT}`; ctx.fillText(key, PAD, y); }
-  ctx.font = `bold ${s}px ${FONT}`; ctx.fillText(val, PAD + kw, y, maxW - kw);
+  const a = tmp.getImageData(0, 0, c.width, c.height).data; let best = null;
+  for (let dx = -SS / 2; dx < SS / 2; dx++) {
+    const cov = new Float32Array(w * h); let score = -Math.abs(dx) * .02;
+    for (let y = 0; y < h * SS; y++) for (let x = 0; x < w * SS; x++) {
+      const v = a[(y * w * SS + x) * 4 + 3]; if (!v) continue;
+      const X = (x + dx + SS) / SS - 1 | 0; if (X >= 0 && X < w) cov[(y / SS | 0) * w + X] += v;
+    }
+    const full = 255 * SS * SS; for (let i = 0; i < cov.length; i++) { cov[i] /= full; score -= Math.min(cov[i], 1 - cov[i]); }
+    if (!best || score > best.score) best = { score, cov };
+  }
+  const g = { w, h, up, P, adv, cov: best.cov }; glyphs.set(id, g); return g;
+}
+function textWidth(s, size, bold, narrow) { const f = face(size, bold, narrow); let x = 0; for (const ch of s.normalize('NFC')) x += Math.round(glyph(ch, f).adv); return x; }
+function drawText(c, s, x, y, size, bold, narrow) {
+  const f = face(size, bold, narrow); c.fillStyle = '#000';
+  for (const ch of s.normalize('NFC')) {
+    const g = glyph(ch, f);
+    for (let j = 0; j < g.h; j++) for (let i = 0; i < g.w; i++) if (g.cov[j * g.w + i] >= .5) c.fillRect(x - g.P + i, y - g.up + j, 1, 1);
+    x += Math.round(g.adv);
+  }
+}
+// "nhãn: giá trị" trên 1 dòng: ưu tiên chữ rộng, dài quá thì chuyển chữ hẹp, rồi mới thu nhỏ
+function line(key, val, y, size) {
+  const max = W - PAD * 2, width = (s, n) => textWidth(key, s, false, n) + textWidth(val, s, true, n);
+  let s = size, narrow = false;
+  for (const [z, n] of [[size, false], [size - 1, false], ...Array.from({ length: size - 8 }, (_, i) => [size - i, true])]) { s = z; narrow = n; if (width(z, n) <= max) break; }
+  drawText(ctx, key, PAD, y, s, false, narrow); drawText(ctx, val, PAD + textWidth(key, s, false, narrow), y, s, true, narrow);
 }
 function draw() {
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
@@ -182,7 +235,7 @@ function fillHistory(k) {
   const dl = $('h-' + k); dl.replaceChildren();
   store.get('h-' + k, []).forEach(v => { const o = document.createElement('option'); o.value = v; dl.appendChild(o); });
 }
-function history(k, v) {
+function remember(k, v) {
   if (!v) return;
   const h = store.get('h-' + k, []).filter(x => x !== v); h.unshift(v); store.set('h-' + k, h.slice(0, 30)); fillHistory(k);
 }
@@ -211,6 +264,7 @@ function pick(x) {
   closeHits(); status(''); draw();
 }
 function showHits(q) {
+  query = q;
   const list = found(q), box = $('hits'); box.replaceChildren();
   if (!saved.length) { closeHits(); return; }
   if (!list.length) { const p = document.createElement('div'); p.className = 'none'; p.textContent = 'Chưa có QC này trong danh sách'; box.append(p); }
@@ -222,7 +276,7 @@ function showHits(q) {
     del.textContent = '×'; del.setAttribute('aria-label', 'Xoá ' + x.name + ' khỏi danh sách');
     del.onclick = () => {                       // bấm 2 lần mới xoá
       if (del.textContent === '×') { del.textContent = 'Xoá?'; setTimeout(() => { del.textContent = '×'; }, 2500); return; }
-      saved = saved.filter(y => y !== x); store.set('list', saved); showHits(q);
+      change({ op: 'del', ...x }); showHits(q);
     };
     row.append(b, del); box.append(row);
   }
@@ -244,11 +298,98 @@ $('saveqc').addEventListener('click', () => {
   if (!name) { status('Nhập tên QC trước khi lưu.', 'err'); $('name').focus(); return; }
   const n = m && x ? Math.round((new Date(x + 'T00:00') - new Date(m + 'T00:00')) / 864e5) : 0;
   if (n < 0) { status('Hạn sử dụng đang trước ngày pha, kiểm tra lại.', 'err'); return; }
-  const same = y => plain(y.name) === plain(name) && (plain(y.lot) === plain(lot) || !y.lot), had = saved.some(same);
-  saved = [{ name, lot, days: n }, ...saved.filter(y => !same(y))].sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-  store.set('list', saved); days = n;
+  const same = y => plain(y.name) === plain(name) && (plain(y.lot) === plain(lot) || !y.lot), old = saved.filter(same), had = old.length > 0;
+  change(...old.map(y => ({ op: 'del', ...y })), { op: 'put', name, lot, days: n }); days = n;
   status(store.get('list', []).length ? `${had ? 'Đã cập nhật' : 'Đã lưu'} ${name}${lot ? ' · Lot ' + lot : ''}${n ? ' · HSD +' + n + ' ngày' : ''}.` : 'Trình duyệt không cho lưu dữ liệu.', store.get('list', []).length ? 'ok' : 'err');
 });
+// ---- đồng bộ danh sách QC qua Google Sheet (mã nguồn phía Sheet: dong_bo_qc.gs) ----
+// Sheet là bản gốc. Thay đổi trên máy được xếp hàng trong ops, gửi lên rồi nhận lại cả danh sách.
+const PAGE = 'https://mic81001.github.io/in-nhan-qc/';
+const URL_OK = /^https:\/\/script\.google\.com\/(?:a\/)?(?:macros\/)?(?:[\w.-]+\/)?s\/[\w-]+\/exec$/;
+let link = store.get('sync', null), ops = store.get('ops', []), busy = false, again = false, lastTry = 0, query = '';
+const keyOf = x => [x.name, x.lot].map(s => s.trim().normalize('NFC').toLowerCase()).join('\n');
+function applyOps(list, todo) {
+  let out = list.slice();
+  for (const o of todo) {
+    const k = keyOf(o), has = out.some(y => keyOf(y) === k);
+    if (o.op === 'add' && has) continue;
+    out = out.filter(y => keyOf(y) !== k);
+    if (o.op !== 'del') out.push({ name: o.name, lot: o.lot, days: o.days });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name, 'vi') || a.lot.localeCompare(b.lot, 'vi', { numeric: true }));
+}
+function change(...todo) {
+  saved = applyOps(saved, todo); store.set('list', saved);
+  if (link) { ops.push(...todo); store.set('ops', ops); sync(); }
+}
+function syncUI(text, err) {
+  $('syst').textContent = !link ? '· chưa bật' : text ? '· ' + text : '';
+  $('sysetup').hidden = !!link; $('syact').hidden = !link; $('symsg').className = err ? 'err' : ''; $('symsg').textContent = err || '';
+}
+async function call(to, todo) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 30000);
+  let body;
+  try { body = await (await fetch(to.url, { method: 'POST', body: JSON.stringify({ key: to.key, ops: todo }), signal: stop.signal })).text(); }
+  catch { throw new Error('Không kết nối được Google Sheet. Kiểm tra mạng và cách triển khai.'); }
+  finally { clearTimeout(t); }
+  let j; try { j = JSON.parse(body); } catch { throw new Error('Địa chỉ không trả về danh sách. Khi triển khai cần chọn "Bất kỳ ai".'); }
+  if (!j.ok) throw new Error(j.msg); 
+  return j.list;
+}
+function received(list) {
+  const next = applyOps(list, ops), changed = JSON.stringify(next) !== JSON.stringify(saved);
+  saved = next; store.set('list', saved);
+  if (changed && !$('hits').hidden) showHits(query);
+  syncUI('đã đồng bộ ' + new Date().toLocaleTimeString('vi', { hour: '2-digit', minute: '2-digit' }));
+}
+async function sync() {
+  if (!link) return;
+  if (busy) { again = true; return; }
+  busy = true; lastTry = Date.now(); syncUI('đang đồng bộ…');
+  const to = link, n = ops.length;
+  try {
+    const list = await call(to, ops.slice());
+    if (link === to) { ops = ops.slice(n); store.set('ops', ops); received(list); }
+  } catch (e) { if (link === to) syncUI(ops.length ? `chưa gửi ${ops.length} thay đổi` : 'chưa đồng bộ được', e.message); }
+  busy = false;
+  if (again) { again = false; sync(); }
+}
+function readLink(s) {                          // link từ máy khác: ...#ket-noi=<base64 của [địa chỉ, mã]>
+  const m = s.match(/#ket-noi=([\w-]+)/); if (!m) return false;
+  try { const [u, k] = JSON.parse(atob(m[1].replace(/-/g, '+').replace(/_/g, '/'))); $('syurl').value = u; $('sykey').value = k; return true; } catch { return false; }
+}
+$('syurl').addEventListener('input', () => readLink($('syurl').value));
+$('syon').addEventListener('click', async () => {
+  const to = { url: $('syurl').value.trim(), key: $('sykey').value.trim() };
+  if (!URL_OK.test(to.url)) { syncUI('', 'Địa chỉ phải có dạng https://script.google.com/macros/s/…/exec'); return; }
+  if (!to.key) { syncUI('', 'Nhập mã bí mật ở trang "Kết nối" của Google Sheet.'); return; }
+  $('syon').disabled = true; $('syon').textContent = 'Đang kết nối…';
+  try {                                         // gộp QC đã lưu trên máy này vào danh sách chung
+    const mine = (store.get('list', null) || []).map(x => ({ op: 'add', ...x })), list = await call(to, mine);
+    link = to; ops = []; store.set('sync', link); store.set('ops', ops); received(list); $('syurl').value = $('sykey').value = '';
+  } catch (e) { syncUI('', e.message); }
+  $('syon').disabled = false; $('syon').textContent = 'Kết nối';
+});
+$('synow').addEventListener('click', sync);
+$('sycopy').addEventListener('click', async () => {
+  const s = PAGE + '#ket-noi=' + btoa(JSON.stringify([link.url, link.key])).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  try { await navigator.clipboard.writeText(s); $('symsg').className = ''; $('symsg').textContent = 'Đã chép link. Link có chứa mã bí mật, chỉ gửi cho người trong nhóm.'; }
+  catch { $('symsg').className = ''; $('symsg').textContent = s; }
+});
+$('syoff').addEventListener('click', () => {    // danh sách trên máy vẫn còn
+  const b = $('syoff');
+  if (b.textContent === 'Ngắt kết nối') { b.textContent = 'Bấm lần nữa để ngắt'; setTimeout(() => { b.textContent = 'Ngắt kết nối'; }, 2500); return; }
+  link = null; ops = []; store.set('sync', null); store.set('ops', ops); b.textContent = 'Ngắt kết nối'; syncUI();
+});
+addEventListener('online', sync);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - lastTry > 30000) sync(); });
+syncUI();
+if (readLink(location.hash)) {                  // mở từ link: điền sẵn, người dùng bấm Kết nối mới nhận
+  window.history.replaceState(null, '', location.pathname);
+  if (link) { $('syurl').value = $('sykey').value = ''; }
+  $('sync').open = true; $('sync').scrollIntoView();
+}
+sync();
 $('f').addEventListener('submit', async e => {
   e.preventDefault();
   if ($('exp').value < $('made').value) { status('Hạn sử dụng đang trước ngày pha, kiểm tra lại.', 'err'); return; }
@@ -258,7 +399,7 @@ $('f').addEventListener('submit', async e => {
     await ensure(true);
     if (!dev) throw new Error('Chưa chọn máy in');
     draw(); await send(job(n));
-    ['name', 'lot', 'who'].forEach(k => { store.set(k, $(k).value); history(k, $(k).value.trim()); });
+    ['name', 'lot', 'who'].forEach(k => { store.set(k, $(k).value); remember(k, $(k).value.trim()); });
     status(`Đã gửi ${n} nhãn ra máy in.`, 'ok');
   } catch (err) {
     status(err.name === 'NotFoundError' ? 'Chưa chọn máy in.' : 'Không in được: ' + err.message, 'err');
